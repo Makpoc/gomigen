@@ -42,6 +42,10 @@ func (mw *CompareMiddleware) Equals(arg0 foo.Foo, arg1 foo0.Foo, arg2 foo1.Foo, 
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if _, aborted := types.AbortFromContext(ctx); aborted {
+		var res0 bool
+		return res0
+	}
 	res0 := mw.next.Equals(arg0, arg1, arg2, arg3)
 	mw.hook.OnExit(ctx, methodInfo, nil)
 	return res0

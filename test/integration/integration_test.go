@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 
 	"github.com/Makpoc/gomigen/internal/app"
@@ -139,6 +141,138 @@ var _ = Describe("Integration", func() {
 		It("generates middleware when an unrelated declaration fails to compile", func() {
 			err := run(brokenPkgRelPath, "Valid")
 			Expect(err).ToNot(HaveOccurred())
+		})
+	})
+
+	Describe("aborting wrapped method invocation", func() {
+		It("skips next and OnExit and returns abort error with zero values", func() {
+			tmpDir := GinkgoT().TempDir()
+			svcDir := filepath.Join(tmpDir, "svc")
+			Expect(os.MkdirAll(svcDir, 0o755)).To(Succeed())
+
+			src := `package svc
+
+import "context"
+
+type Service interface {
+	Void()
+	OnlyErr(ctx context.Context) error
+	ValueAndErr(ctx context.Context, x int) (string, error)
+	NoErr(x int) (int, string)
+}
+`
+			Expect(os.WriteFile(filepath.Join(svcDir, "service.go"), []byte(src), 0o600)).To(Succeed())
+
+			// Write a minimal go.mod referencing the local gomigen module via replace.
+			repoRoot, err := filepath.Abs("../..")
+			Expect(err).ToNot(HaveOccurred())
+			goMod := fmt.Sprintf("module example.com/aborttest\n\ngo 1.23.0\n\nrequire github.com/Makpoc/gomigen v0.0.0\n\nreplace github.com/Makpoc/gomigen => %s\n", filepath.ToSlash(repoRoot))
+			Expect(os.WriteFile(filepath.Join(tmpDir, "go.mod"), []byte(goMod), 0o600)).To(Succeed())
+
+			binName := "gomigen"
+			if runtime.GOOS == "windows" {
+				binName += ".exe"
+			}
+			binPath := filepath.Join(tmpDir, binName)
+			buildCmd := exec.Command("go", "build", "-o", binPath, "./cmd/gomigen")
+			buildCmd.Dir = repoRoot
+			buildOut, err := buildCmd.CombinedOutput()
+			Expect(err).ToNot(HaveOccurred(), string(buildOut))
+
+			genCmd := exec.Command(binPath, "-out", "mw", "./svc", "Service")
+			genCmd.Dir = tmpDir
+			genOut, err := genCmd.CombinedOutput()
+			Expect(err).ToNot(HaveOccurred(), string(genOut))
+
+			testSrc := `package svcmw_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"example.com/aborttest/mw/svcmw"
+	"example.com/aborttest/svc"
+	"github.com/Makpoc/gomigen/types"
+)
+
+type fakeSvc struct{ called int }
+
+func (f *fakeSvc) Void()                                          { f.called++ }
+func (f *fakeSvc) OnlyErr(context.Context) error                  { f.called++; return nil }
+func (f *fakeSvc) ValueAndErr(context.Context, int) (string, error) { f.called++; return "ok", nil }
+func (f *fakeSvc) NoErr(x int) (int, string)                      { f.called++; return x, "ok" }
+
+type abortHook struct {
+	abort bool
+	err   error
+	exits int
+}
+
+func (h *abortHook) OnEntry(ctx context.Context, _ types.MethodInfo) context.Context {
+	if h.abort {
+		return types.WithAbort(ctx, h.err)
+	}
+	return ctx
+}
+
+func (h *abortHook) OnExit(context.Context, types.MethodInfo, error) {
+	h.exits++
+}
+
+func TestAbortBehavior(t *testing.T) {
+	var _ svc.Service = (*svcmw.ServiceMiddleware)(nil)
+	sentinel := errors.New("audit failed")
+	next := &fakeSvc{}
+	hook := &abortHook{abort: true, err: sentinel}
+	mw := svcmw.NewServiceMiddleware(next, hook)
+
+	mw.Void()
+	if err := mw.OnlyErr(context.Background()); !errors.Is(err, sentinel) {
+		t.Fatalf("OnlyErr = %v, want %v", err, sentinel)
+	}
+	v, err := mw.ValueAndErr(context.Background(), 42)
+	if v != "" || !errors.Is(err, sentinel) {
+		t.Fatalf("ValueAndErr = (%q, %v), want (\"\", %v)", v, err, sentinel)
+	}
+	n, s := mw.NoErr(7)
+	if n != 0 || s != "" {
+		t.Fatalf("NoErr = (%d, %q), want (0, \"\")", n, s)
+	}
+	if next.called != 0 {
+		t.Fatalf("next.called = %d, want 0", next.called)
+	}
+	if hook.exits != 0 {
+		t.Fatalf("hook.exits = %d, want 0", hook.exits)
+	}
+
+	hook.abort = false
+	mw.Void()
+	if err := mw.OnlyErr(context.Background()); err != nil {
+		t.Fatalf("OnlyErr = %v, want nil", err)
+	}
+	v, err = mw.ValueAndErr(context.Background(), 42)
+	if v != "ok" || err != nil {
+		t.Fatalf("ValueAndErr = (%q, %v), want (\"ok\", nil)", v, err)
+	}
+	n, s = mw.NoErr(7)
+	if n != 7 || s != "ok" {
+		t.Fatalf("NoErr = (%d, %q), want (7, \"ok\")", n, s)
+	}
+	if next.called != 4 {
+		t.Fatalf("next.called = %d, want 4", next.called)
+	}
+	if hook.exits != 4 {
+		t.Fatalf("hook.exits = %d, want 4", hook.exits)
+	}
+}
+`
+			Expect(os.WriteFile(filepath.Join(tmpDir, "mw", "svcmw", "abort_test.go"), []byte(testSrc), 0o600)).To(Succeed())
+
+			cmd := exec.Command("go", "test", "-v", "./mw/svcmw")
+			cmd.Dir = tmpDir
+			out, err := cmd.CombinedOutput()
+			Expect(err).ToNot(HaveOccurred(), string(out))
 		})
 	})
 })

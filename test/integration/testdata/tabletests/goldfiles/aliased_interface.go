@@ -38,6 +38,9 @@ func (mw *AliasedInterfaceMiddleware) AMethod(arg0 /* t */ string) error {
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if abortErr, aborted := types.AbortFromContext(ctx); aborted {
+		return abortErr
+	}
 	res0 := mw.next.AMethod(arg0)
 	mw.hook.OnExit(ctx, methodInfo, res0)
 	return res0

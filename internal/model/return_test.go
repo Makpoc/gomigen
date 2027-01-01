@@ -196,4 +196,46 @@ var _ = Describe("Return", func() {
 			},
 		}, "res0, res1"),
 	)
+
+	DescribeTable("NonErrorZeroVars",
+		func(params model.Params, expected []model.ZeroValueVar) {
+			method := new(model.Method)
+			for _, p := range params {
+				method.AddReturn(p)
+			}
+			Expect(method.Returns.NonErrorZeroVars()).To(Equal(expected))
+		},
+		Entry("no returns", model.Params{}, nil),
+		Entry("single error return", model.Params{{Type: "error"}}, nil),
+		Entry("single non-error return", model.Params{{Type: "string"}}, []model.ZeroValueVar{
+			{VarName: "res0", Type: "string"},
+		}),
+		Entry("value and trailing error", model.Params{{Name: "s", Type: "string"}, {Name: "err", Type: "error"}}, []model.ZeroValueVar{
+			{VarName: "res0", Type: "string"},
+		}),
+		Entry("leading error and value", model.Params{{Type: "error"}, {Type: "int"}}, []model.ZeroValueVar{
+			{VarName: "res0", Type: "error"},
+			{VarName: "res1", Type: "int"},
+		}),
+		Entry("two non-error returns", model.Params{{Type: "int"}, {Type: "string"}}, []model.ZeroValueVar{
+			{VarName: "res0", Type: "int"},
+			{VarName: "res1", Type: "string"},
+		}),
+	)
+
+	DescribeTable("NonErrorVarNames",
+		func(params model.Params, expected string) {
+			method := new(model.Method)
+			for _, p := range params {
+				method.AddReturn(p)
+			}
+			Expect(method.Returns.NonErrorVarNames()).To(Equal(expected))
+		},
+		Entry("no returns", model.Params{}, ""),
+		Entry("single error return", model.Params{{Type: "error"}}, ""),
+		Entry("single non-error return", model.Params{{Type: "string"}}, "res0"),
+		Entry("value and trailing error", model.Params{{Type: "string"}, {Type: "error"}}, "res0"),
+		Entry("leading error and value", model.Params{{Type: "error"}, {Type: "int"}}, "res0, res1"),
+		Entry("two non-error returns", model.Params{{Type: "int"}, {Type: "string"}}, "res0, res1"),
+	)
 })

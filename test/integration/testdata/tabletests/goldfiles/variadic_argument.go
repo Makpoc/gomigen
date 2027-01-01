@@ -38,6 +38,9 @@ func (mw *VariadicArgumentMiddleware) Process(arg0 string, arg1 ...int) {
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if _, aborted := types.AbortFromContext(ctx); aborted {
+		return
+	}
 	mw.next.Process(arg0, arg1...)
 	mw.hook.OnExit(ctx, methodInfo, nil)
 }

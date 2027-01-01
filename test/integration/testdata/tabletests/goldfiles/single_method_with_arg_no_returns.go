@@ -38,6 +38,9 @@ func (mw *SingleMethodWithArgNoReturnsMiddleware) Process(arg0 int) {
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if _, aborted := types.AbortFromContext(ctx); aborted {
+		return
+	}
 	mw.next.Process(arg0)
 	mw.hook.OnExit(ctx, methodInfo, nil)
 }

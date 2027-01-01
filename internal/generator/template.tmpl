@@ -39,6 +39,21 @@ func (mw *{{$.MiddlewareName}}) {{.Name}}({{.Arguments.ForMethodSignature}}) ({{
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
 
 	{{- if .Returns }}
+		{{- if .Returns.LastVarTypeIsError}}
+			if abortErr, aborted := {{$.GetMiddlewareTypesPackageAlias}}.AbortFromContext(ctx); aborted {
+				{{- range .Returns.NonErrorZeroVars}}
+				var {{.VarName}} {{.Type}}
+				{{- end}}
+				return {{if .Returns.NonErrorVarNames}}{{.Returns.NonErrorVarNames}}, {{end}}abortErr
+			}
+		{{- else}}
+			if _, aborted := {{$.GetMiddlewareTypesPackageAlias}}.AbortFromContext(ctx); aborted {
+				{{- range .Returns.NonErrorZeroVars}}
+				var {{.VarName}} {{.Type}}
+				{{- end}}
+				return {{.Returns.NonErrorVarNames}}
+			}
+		{{- end}}
 		{{.Returns.ReturnVarNames}} := mw.next.{{.Name}}({{if .Arguments.ContextVarName}}ctx, {{end}}{{.Arguments.ForMethodInvocationWithoutContext}})
 		{{- if not .Returns.LastVarTypeIsError}}
 			mw.hook.OnExit(ctx, methodInfo, nil)
@@ -47,6 +62,9 @@ func (mw *{{$.MiddlewareName}}) {{.Name}}({{.Arguments.ForMethodSignature}}) ({{
 		{{- end}}
 		return {{.Returns.ReturnVarNames}}
 	{{- else }}
+		if _, aborted := {{$.GetMiddlewareTypesPackageAlias}}.AbortFromContext(ctx); aborted {
+			return
+		}
 		mw.next.{{.Name}}({{if .Arguments.ContextVarName}}ctx, {{end}}{{.Arguments.ForMethodInvocationWithoutContext}})
 		mw.hook.OnExit(ctx, methodInfo, nil)
 	{{- end}}
