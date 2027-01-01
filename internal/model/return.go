@@ -67,3 +67,43 @@ func (rs Returns) ForMethodSignature() string {
 func (rs Returns) ReturnVarNames() string {
 	return Params(rs).varNames(true)
 }
+
+// ZeroValueVar holds the generated variable name and Go type of a return
+// parameter used when returning early without calling the wrapped method.
+type ZeroValueVar struct {
+	VarName string
+	Type    string
+}
+
+// NonErrorZeroVars returns the generated variable name and type for every
+// return parameter except a trailing error parameter.
+func (rs Returns) NonErrorZeroVars() []ZeroValueVar {
+	end := len(rs)
+	if rs.LastVarTypeIsError() {
+		end--
+	}
+	if end == 0 {
+		return nil
+	}
+	vars := make([]ZeroValueVar, 0, end)
+	for _, r := range rs[:end] {
+		vars = append(vars, ZeroValueVar{
+			VarName: r.generatedName,
+			Type:    r.Type,
+		})
+	}
+	return vars
+}
+
+// NonErrorVarNames returns a comma-separated list of the generated variable
+// names for every return parameter except a trailing error parameter.
+func (rs Returns) NonErrorVarNames() string {
+	end := len(rs)
+	if rs.LastVarTypeIsError() {
+		end--
+	}
+	if end == 0 {
+		return ""
+	}
+	return Params(rs[:end]).varNames(false)
+}

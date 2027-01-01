@@ -38,6 +38,10 @@ func (mw *CustomInterfaceInArgAndReturnMiddleware) Process(arg0 interfaces.Conte
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if _, aborted := types.AbortFromContext(ctx); aborted {
+		var res0 interfaces.ReturnsMultipleValuesNoError
+		return res0
+	}
 	res0 := mw.next.Process(arg0)
 	mw.hook.OnExit(ctx, methodInfo, nil)
 	return res0

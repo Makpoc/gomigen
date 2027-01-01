@@ -38,6 +38,9 @@ func (mw *ExtendsAnotherInterfaceMiddleware) Close() error {
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if abortErr, aborted := types.AbortFromContext(ctx); aborted {
+		return abortErr
+	}
 	res0 := mw.next.Close()
 	mw.hook.OnExit(ctx, methodInfo, res0)
 	return res0
@@ -53,6 +56,10 @@ func (mw *ExtendsAnotherInterfaceMiddleware) Write(arg0 /* p */ []byte) (int /* 
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if abortErr, aborted := types.AbortFromContext(ctx); aborted {
+		var res0 int
+		return res0, abortErr
+	}
 	res0, res1 := mw.next.Write(arg0)
 	mw.hook.OnExit(ctx, methodInfo, res1)
 	return res0, res1

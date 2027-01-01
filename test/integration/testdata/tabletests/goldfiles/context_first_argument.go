@@ -38,6 +38,9 @@ func (mw *ContextFirstArgumentMiddleware) Process(arg0 context.Context, arg1 int
 	ctx := arg0
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if _, aborted := types.AbortFromContext(ctx); aborted {
+		return
+	}
 	mw.next.Process(ctx, arg1)
 	mw.hook.OnExit(ctx, methodInfo, nil)
 }

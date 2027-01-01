@@ -38,6 +38,10 @@ func (mw *TwoMethodsOneWithContextAndErrorMiddleware) ProcessOne(arg0 context.Co
 	ctx := arg0
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if abortErr, aborted := types.AbortFromContext(ctx); aborted {
+		var res0 string
+		return res0, abortErr
+	}
 	res0, res1 := mw.next.ProcessOne(ctx, arg1)
 	mw.hook.OnExit(ctx, methodInfo, res1)
 	return res0, res1
@@ -53,6 +57,10 @@ func (mw *TwoMethodsOneWithContextAndErrorMiddleware) ProcessTwo(arg0 /* argInt 
 	ctx := context.Background()
 
 	ctx = mw.hook.OnEntry(ctx, methodInfo)
+	if _, aborted := types.AbortFromContext(ctx); aborted {
+		var res0 int
+		return res0
+	}
 	res0 := mw.next.ProcessTwo(arg0)
 	mw.hook.OnExit(ctx, methodInfo, nil)
 	return res0
